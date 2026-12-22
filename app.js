@@ -2,6 +2,7 @@
 const $ = selector => document.querySelector(selector);
 const main = $('#main'), modal = $('#modal');
 const paths = {
+  scan:'<path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M2 12h20M8 8h8m-8 8h5"/>',
   route:'<circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>',
   dawn:'<path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 3v5m-3-3 3-3 3 3M4 9l1.5 1.5M20 9l-1.5 1.5"/>',
@@ -191,6 +192,9 @@ function editMovement(field){
   const old=db.movement?.[day]||{};
   show('Активность за день',`<form id="movement-form">
     <p>${format(day,{day:'numeric',month:'long',year:'numeric'})}</p>
+    <button class="secondary wide scan-button" type="button">${icon('scan',21)}<span>Считать со скриншота</span></button>
+    <input type="file" id="scan-file" accept="image/*" hidden>
+    <div class="scan-status" role="status" aria-live="polite"></div>
     <label>${icon('steps',19)} Шаги<input name="steps" inputmode="numeric" autocomplete="off" placeholder="0" value="${old.steps??''}"></label>
     <label>${icon('route',19)} Дистанция, км<input name="km" inputmode="decimal" autocomplete="off" placeholder="0,0" value="${String(old.km??'').replace('.',',')}"></label>
     ${Object.keys(old).length?'<p class="hint">Чтобы удалить значение, оставь поле пустым.</p>':''}
@@ -199,9 +203,12 @@ function editMovement(field){
   </form>`);
   const form=$('#movement-form'),inputs=form.elements;
   const error=form.querySelector('[role=alert]');
+  if(typeof setupMovementScan==='function')setupMovementScan(form);
+  else form.querySelector('.scan-button').hidden=true;
   form.oninput=()=>{error.textContent=''};
   form.onsubmit=e=>{
     e.preventDefault();
+    if(form.getAttribute('aria-busy')==='true')return;
     const row={};
     for(const key of ['steps','km']){
       const raw=inputs[key].value.trim();
