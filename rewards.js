@@ -33,7 +33,7 @@ function scoreDiary(){
     ['В ритме','music',4,weeks.size,4,'Отмечайте выполненные цели в четырёх разных неделях.'],
     ['Сотня','star',3,total,100,'Выполните 100 запланированных целей.']
   ].map(([name,symbol,color,n,target,hint])=>({name,symbol,color,n,target,hint,earned:n>=target}));
-  return {xp,level,awards,earned:awards.filter(a=>a.earned).length};
+  return {xp,level,total,active,awards,earned:awards.filter(a=>a.earned).length};
 }
 function applyScore(){
   score=scoreDiary();
@@ -87,4 +87,111 @@ function viewMedal(i){
     <p>${a.hint}</p><strong>${a.earned?'Получено':num(a.n)+' из '+a.target}</strong>
     <span class="meter"><i style="width:${100*Math.min(1,a.n/a.target)}%"></i></span></div>
     <button class="secondary wide" data-do="rewards">К коллекции</button>`);
+}
+
+const avatarColors=['Лайм','Небо','Сирень','Роза','Мандарин','Мята'];
+const emptyProfile={name:'',color:0,photo:''};
+function validProfile(p){
+  return !!p&&typeof p.name==='string'&&p.name.length<=36&&Number.isInteger(p.color)&&
+    p.color>=0&&p.color<avatarColors.length&&typeof p.photo==='string'&&
+    (!p.photo||(p.photo.length<=160000&&/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(p.photo)));
+}
+function avatar(profile=db.profile){
+  const p=validProfile(profile)?profile:emptyProfile;
+  const letters=p.name.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]||'').join('').toUpperCase();
+  const face=p.photo?`<img alt="" src="${p.photo}">`:letters?esc(letters):icon('person',24);
+  return `<span aria-hidden="true" class="portrait tone-${p.color}">${face}</span>`;
+}
+function showProfile(){
+  const p=db.profile||emptyProfile;
+  const earned=score.awards.filter(a=>a.earned);
+  const medals=earned.length?earned:score.awards.slice(0,3);
+  show('Мой профиль',`
+    <div class="identity">
+      <button data-do="profileEdit" class="portrait-frame" aria-label="Изменить аватар">${avatar(p)}</button>
+      <h2>${esc(p.name||'Без имени')}</h2>
+      <button class="link" data-do="profileEdit">${icon('edit',16)}${db.profile?'Изменить профиль':'Настроить профиль'}</button>
+    </div>
+    <section class="rank-panel">${levelProgress()}
+      <div class="profile-totals">
+        <div><b>${num(score.active)}</b>Активных дней</div>
+        <div><b>${num(score.total)}</b>Целей выполнено</div>
+        <div><b>${score.earned}</b>Медалей</div>
+      </div>
+    </section>
+    <div class="sectionTitle profile-awards"><h3>Мои медали</h3><button class="link" data-do="rewards">${score.earned} из ${score.awards.length}${icon('right',15)}</button></div>
+    ${earned.length?'':'<p class="hint">Здесь появятся твои медали. Нажми на медаль, чтобы узнать, как её получить.</p>'}
+    <div class="collection profile-medals">${medals.map(a=>`<button data-do="medal:${score.awards.indexOf(a)}">${medal(a,26)}<b>${a.name}</b></button>`).join('')}</div>`);
+}
+async function resizePortrait(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();
+    img.src=url;
+    await img.decode();
+    const w=img.naturalWidth,h=img.naturalHeight,side=Math.min(w,h);
+    if(!side)throw Error();
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#242429';
+    ctx.fillRect(0,0,256,256);
+    ctx.drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,256,256);
+    return canvas.toDataURL('image/jpeg',.86);
+  }finally{URL.revokeObjectURL(url)}
+}
+function editProfile(){
+  const draft={...(db.profile||emptyProfile)};
+  show('Изменить профиль',`<form id="profile-form">
+    <div class="identity">
+      <button class="portrait-frame" type="button" id="select-photo" aria-label="Выбрать фото">${avatar(draft)}</button>
+      <input id="portrait-file" hidden type="file" accept="image/*">
+      <div class="portrait-actions"><button class="link" id="photo-button" type="button">Выбрать фото</button>
+      <button type="button" id="remove-photo">Убрать фото</button></div>
+    </div>
+    <label>Имя или псевдоним<input name="nickname" maxlength="36" placeholder="Как тебя называть?" autocomplete="nickname" value="${esc(draft.name)}"></label>
+    <fieldset id="portrait-colors"><legend>Цвет аватара</legend><div class="portrait-palette">${avatarColors.map((label,i)=>`<button type="button" data-tone="${i}" class="tone-${i}" aria-label="${label}">${icon('check',20)}</button>`).join('')}</div></fieldset>
+    <p class="hint">Имя и фото хранятся на устройстве и входят в резервную копию дневника.</p>
+    <div class="portrait-error" role="alert"></div>
+    ${submit('Сохранить')}<button class="secondary wide" type="button" data-do="profile">Отмена</button>
+    </form>`);
+  const form=$('#profile-form'),name=form.elements.nickname,file=$('#portrait-file');
+  const preview=$('#select-photo'),remove=$('#remove-photo'),palette=$('#portrait-colors');
+  const error=form.querySelector('[role=alert]'),saveButton=form.querySelector('[type=submit]');
+  const colors=form.querySelectorAll('[data-tone]');
+  function update(){
+    draft.name=name.value.trim();
+    preview.innerHTML=avatar(draft);
+    remove.hidden=!draft.photo;
+    palette.hidden=!!draft.photo;
+    colors.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===draft.color)));
+  }
+  name.oninput=update;
+  colors.forEach((b,i)=>b.onclick=()=>{draft.color=i;update()});
+  preview.onclick=$('#photo-button').onclick=()=>file.click();
+  remove.onclick=()=>{draft.photo='';error.textContent='';update()};
+  file.onchange=async()=>{
+    const photo=file.files[0];
+    if(!photo)return;
+    file.value='';
+    saveButton.disabled=remove.disabled=preview.disabled=file.disabled=true;
+    error.textContent='';
+    try{
+      draft.photo=await resizePortrait(photo);
+      update();
+    }catch{error.textContent='Не удалось открыть фото. Попробуй другое изображение.'}
+    finally{saveButton.disabled=remove.disabled=preview.disabled=file.disabled=false}
+  };
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(saveButton.disabled)return;
+    update();
+    if(!validProfile(draft)){error.textContent='Не удалось сохранить профиль. Попробуй другое фото.';return}
+    const next={...db,profile:draft};
+    try{localStorage.setItem(key,JSON.stringify(next))}
+    catch{error.textContent='Не хватило места или доступ к хранилищу закрыт. Профиль не изменён.';return}
+    db=next;storageError=false;
+    render();showProfile();
+  };
+  update();
 }

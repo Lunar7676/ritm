@@ -143,7 +143,7 @@ dialog{color:white;width:min(450px,94vw);max-width:none;max-height:90vh;max-heig
 @media (display-mode:standalone) and (orientation:portrait) and (max-width:600px){
   #modal,#picker{--sheet-top:max(64px,calc(env(safe-area-inset-top,0px) + 18px))}
 }
-#modal>.sectionTitle,#picker>.sectionTitle{
+#modal>.sectionTitle:first-child,#picker>.sectionTitle:first-child{
   position:sticky;top:0;z-index:3;flex-shrink:0;
   background:inherit;box-shadow:0 -26px 0 #1c1c20,0 7px 8px #1c1c20;
 }

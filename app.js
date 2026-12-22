@@ -2,6 +2,7 @@
 const $ = selector => document.querySelector(selector);
 const main = $('#main'), modal = $('#modal');
 const paths = {
+  person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>',
   dawn:'<path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 3v5m-3-3 3-3 3 3M4 9l1.5 1.5M20 9l-1.5 1.5"/>',
   anytime:'<circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>',
   arrange:'<path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
@@ -66,7 +67,7 @@ function readDiary(){
     const stored=JSON.parse(localStorage.getItem(key));
     if(stored?.demo===true)localStorage.removeItem(key);
     else if(stored){
-      if(stored.configured===false&&!stored.goals.length)return {...cleanDiary(),prefs:stored.prefs};
+      if(stored.configured===false&&!stored.goals.length)return {...stored,...cleanDiary()};
       return stored;
     }
   }catch{storageError=true}
@@ -138,7 +139,7 @@ function render(){
   applyScore();
   $('#bar').innerHTML=`<div class="brand"><button data-do="today" class="logo" aria-label="Ритм, сегодня"><svg width="38" height="36" viewBox="0 0 40 36" aria-hidden="true"><path d="M5 26 12 10M15 30 26 6M29 26l6-14" stroke="currentColor" stroke-width="7.2" stroke-linecap="round"/></svg>Ритм</button>${levelButton()}</div>
   <nav aria-label="Разделы">${[['home','Обзор'],['calendar','Календарь'],['chart','Статистика']].map(([id,title])=>`<button data-do="tab:${id}" ${page===id?'aria-current="page"':''}>${icon(id,19)}${title}</button>`).join('')}</nav>
-  <div class="actions">${btn('settings','gear','Настройки','round',23)}<button class="primary add" data-do="new" aria-label="Новая цель">${icon('plus',20)}<span>Новая цель</span></button></div>`;
+  <div class="actions"><button class="round profile-link" data-do="profile" aria-label="Мой профиль">${avatar()}</button>${btn('settings','gear','Настройки','round',23)}<button class="primary add" data-do="new" aria-label="Новая цель">${icon('plus',20)}<span>Новая цель</span></button></div>`;
   main.innerHTML=(storageError?'<p class="warning">Хранилище недоступно. Изменения могут пропасть после закрытия приложения.</p>':'')+
     (page==='home'?overview():page==='calendar'?calendar():stats());
   motion.change(old);
@@ -231,6 +232,7 @@ modal.addEventListener('click',e=>{
 });
 function settings(){
   show('Настройки',`<div class="menu">
+    <button data-do="profile">${avatar()}<span>Мой профиль${db.profile?.name?`<small>${esc(db.profile.name)}</small>`:''}</span>${icon('right',17)}</button>
     <button data-do="routine">${icon('arrange')}<span>Распорядок дня</span>${icon('right',17)}</button>
     <button data-do="experience">${icon('sound')}<span>Звуки и заставка</span>${icon('right',17)}</button>
     <button data-do="period">${icon('calendar')}<span>Период<small>${range()}</small></span>${icon('right',17)}</button>
@@ -252,6 +254,7 @@ const validNumber=n=>Number.isFinite(n)&&n>=0&&n<=999999999;
 function validate(data){
   if(!data||!validDate(data.start)||!validDate(data.end)||data.start>data.end||!Array.isArray(data.goals)||!data.log||typeof data.log!=='object'||Array.isArray(data.log))return false;
   if('accent' in data&&(!Number.isInteger(data.accent)||!accents[data.accent]))return false;
+  if('profile' in data&&!validProfile(data.profile))return false;
   if('prefs'in data&&(!data.prefs||typeof data.prefs.sounds!=='boolean'||typeof data.prefs.splash!=='boolean'||!Number.isFinite(data.prefs.volume)||data.prefs.volume<0||data.prefs.volume>100))return false;
   const ids=new Set();
   for(const g of data.goals){
@@ -273,7 +276,8 @@ async function loadBackup(e){
     if(!validate(data))throw Error();
     delete data.demo;
     if(data.goals.length)data.configured=true;
-    show('Заменить дневник?',`<p>Текущие цели и отметки заменятся данными из файла. Количество целей в копии — ${data.goals.length}.</p><button id="restore" class="primary wide">Загрузить</button><button class="secondary wide" data-do="settings">Отмена</button>`);
+    show('Заменить дневник?',`<p>Текущие цели и отметки заменятся данными из файла. Количество целей в копии — ${data.goals.length}.${data.profile?' Профиль тоже заменится.':' Ваш профиль сохранится.'}</p><button id="restore" class="primary wide">Загрузить</button><button class="secondary wide" data-do="settings">Отмена</button>`);
+    if(!data.profile&&db.profile)data.profile=db.profile;
     $('#restore').onclick=()=>{db=data;selected=today;page='home';modal.close();save();toast('Копия загружена')};
   }catch{show('Не удалось загрузить',`<p>Выберите файл JSON, сохранённый в настройках «Ритма».</p><button class="secondary wide" data-do="settings">В настройки</button>`)}
 }
@@ -397,6 +401,8 @@ document.addEventListener('click',event=>{
     case 'routine':routine();break;
     case 'experience':experience();break;
     case 'settings':settings();break;
+    case 'profile':showProfile();break;
+    case 'profileEdit':editProfile();break;
     case 'rewards':rewards();break;
     case 'medal':viewMedal(i);break;
     case 'accent':{
@@ -410,7 +416,7 @@ document.addEventListener('click',event=>{
       reportWeek=add(reportWeek,i);render();break;
     case 'recap':recap(arg===undefined?0:i);break;
     case 'reset':
-      show('Сбросить дневник?',`<p>Все цели, даты и отметки «Ритма» в этом браузере будут удалены. Вернуть их можно только из заранее сохранённой копии.</p><button class="danger wide" data-do="erase">Удалить все данные</button><button class="secondary wide" data-do="settings">Отмена</button>`);break;
+      show('Сбросить дневник?',`<p>Профиль, цели, даты и отметки «Ритма» в этом браузере будут удалены. Вернуть их можно только из заранее сохранённой копии.</p><button class="danger wide" data-do="erase">Удалить все данные</button><button class="secondary wide" data-do="settings">Отмена</button>`);break;
     case 'erase':resetDiary();break;
     case 'period':period();break;
     case 'export':exportData();break;
@@ -456,7 +462,7 @@ function rollover(){
   if(now!==today&&!modal.open){
     if(selected===today)selected=now;
     today=now;
-    if(db.configured===false)db={...cleanDiary(),prefs:db.prefs};
+    if(db.configured===false)db={...db,...cleanDiary()};
     render();
   }
 }
