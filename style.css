@@ -127,6 +127,26 @@ h2 small{font-size:16px;color:var(--grey);font-weight:500;letter-spacing:0;margi
 dialog{scrollbar-width:none}
 dialog::-webkit-scrollbar{display:none;width:0;height:0}
 dialog{color:white;width:min(450px,94vw);max-width:none;max-height:90vh;max-height:90dvh;overscroll-behavior:contain;padding:24px;background:#1c1c20;border:1px solid #36363a;border-radius:26px;box-shadow:0 20px 80px #0007;overflow-wrap:anywhere}
+/* Modal dialogs live in the top layer, outside the body's safe-area padding. */
+#modal,#picker{
+  --sheet-top:calc(env(safe-area-inset-top,0px) + 18px);
+  --sheet-bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+  position:fixed;
+  inset:var(--sheet-top) env(safe-area-inset-right,0px) var(--sheet-bottom) env(safe-area-inset-left,0px);
+  margin:auto;
+  height:fit-content;
+  max-height:min(90vh,calc(100vh - var(--sheet-top) - var(--sheet-bottom)));
+  max-height:min(var(--sheet-limit,90dvh),calc(100dvh - var(--sheet-top) - var(--sheet-bottom)));
+  overflow-y:auto;
+  scroll-padding-top:66px;
+}
+@media (display-mode:standalone) and (orientation:portrait) and (max-width:600px){
+  #modal,#picker{--sheet-top:max(64px,calc(env(safe-area-inset-top,0px) + 18px))}
+}
+#modal>.sectionTitle,#picker>.sectionTitle{
+  position:sticky;top:0;z-index:3;flex-shrink:0;
+  background:inherit;box-shadow:0 -26px 0 #1c1c20,0 7px 8px #1c1c20;
+}
 dialog::backdrop{background:#000a;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
 dialog .sectionTitle{margin-bottom:18px}
 dialog .dots{background:#333338}

@@ -47,7 +47,7 @@
 #goalForm input{scroll-margin-block:50px}
 #goalForm .schedule-mode span{font-size:14px}
 #goalForm .schedule{margin-bottom:12px}
-#modal:has(#goalForm)>.sectionTitle,#modal:has(#routine-form)>.sectionTitle{position:sticky;top:-1px;background:#1c1c20;z-index:2;box-shadow:0 -24px 0 #1c1c20,0 7px 8px #1c1c20;padding-bottom:4px}
+#modal:has(#goalForm)>.sectionTitle,#modal:has(#routine-form)>.sectionTitle{padding-bottom:4px}
 
 /* Sound and startup preferences */
 .fx-switch{gap:10px;color:white;font-size:16px;cursor:pointer;font-weight:600}
