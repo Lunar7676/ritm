@@ -2,6 +2,7 @@
 const $ = selector => document.querySelector(selector);
 const main = $('#main'), modal = $('#modal');
 const paths = {
+  route:'<circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>',
   dawn:'<path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 3v5m-3-3 3-3 3 3M4 9l1.5 1.5M20 9l-1.5 1.5"/>',
   anytime:'<circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>',
@@ -156,16 +157,75 @@ function overview(){
     ${btn('week:7','right','Следующая неделя','plain',18)}</div>
   </section>
   <div class="dashboard">
+    <div class="day-summary">
     <section class="panel activity">
       <div class="sectionTitle"><h2>Прогресс дня</h2>${btn('info','info','Как работают кольца','plain',23)}</div>
       <div class="visual">${rings(selected)}<div class="legend">${groups.map((g,i)=>`<div class="cat${i}"><span>${g}</span><strong>${pct(p[i])}</strong></div>`).join('')}</div></div>
     </section>
+    ${movementCards(selected)}
+    </div>
     <section class="goals ${db.goals.length?'':'vacant'}">
       <div class="sectionTitle"><h2>Мои цели${due.length?` <small>${completed(selected)} из ${due.length}</small>`:''}</h2>${db.goals.length?`<div class="actions">${btn('routine','arrange','Распорядок дня','round dots',18)}${btn('manage','more','Управление целями','round dots')}</div>`:''}</div>
       ${!db.goals.length?'':!inPeriod(selected)?'<button class="notice" data-do="period">Дата вне периода. Изменить даты →</button>':!active?'<div class="notice">Отметки откроются в этот день</div>':''}
       ${db.goals.length?agendaView(active):empty()}
     </section>
   </div>${periodBar()}`;
+}
+function movementCards(day){
+  const values=db.movement?.[day]||{};
+  const future=day>today;
+  function card(field,label,symbol){
+    const n=values[field],empty=n===undefined;
+    const text=empty?'—':num(n);
+    const unit=field==='km'?'<small>км</small>':'';
+    return `<button class="panel movement-card ${field}" data-do="movement:${field}" ${future?'disabled':''}>
+      <span class="movement-label">${icon(symbol,19)}${label}${future?'':icon(empty?'plus':'edit',15)}</span>
+      <strong class="${text.length>8?'compact':''}">${text}${unit}</strong>
+    </button>`;
+  }
+  return `<div class="movement-cards">${card('steps','Шаги','steps')}${card('km','Дистанция','route')}</div>`;
+}
+function editMovement(field){
+  const day=selected;
+  if(day>today)return;
+  const old=db.movement?.[day]||{};
+  show('Активность за день',`<form id="movement-form">
+    <p>${format(day,{day:'numeric',month:'long',year:'numeric'})}</p>
+    <label>${icon('steps',19)} Шаги<input name="steps" inputmode="numeric" autocomplete="off" placeholder="0" value="${old.steps??''}"></label>
+    <label>${icon('route',19)} Дистанция, км<input name="km" inputmode="decimal" autocomplete="off" placeholder="0,0" value="${String(old.km??'').replace('.',',')}"></label>
+    ${Object.keys(old).length?'<p class="hint">Чтобы удалить значение, оставь поле пустым.</p>':''}
+    <div role="alert" class="movement-error"></div>
+    ${submit('Сохранить')}
+  </form>`);
+  const form=$('#movement-form'),inputs=form.elements;
+  const error=form.querySelector('[role=alert]');
+  form.oninput=()=>{error.textContent=''};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const row={};
+    for(const key of ['steps','km']){
+      const raw=inputs[key].value.trim();
+      if(!raw)continue;
+      const grouped=/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,3})?$/;
+      const text=grouped.test(raw)?raw.replace(/\s/g,''):raw;
+      const n=Number(text.replace(',','.'));
+      if(!validNumber(n)||!(key==='steps'?/^\d+$/:/^\d+(?:[.,]\d{1,3})?$/).test(text)){
+        error.textContent=key==='steps'?'Укажи целое число шагов от 0 до 999 999 999.':'Введи километры от 0 до 999 999 999, до трёх знаков после запятой.';
+        inputs[key].focus();
+        return;
+      }
+      row[key]=n;
+    }
+    const movement={...db.movement};
+    if(Object.keys(row).length)movement[day]=row;
+    else delete movement[day];
+    db.movement=movement;
+    modal.close();
+    save();
+    if(!storageError)toast('Данные сохранены');
+  };
+  inputs[field].focus();
+  inputs[field].select();
 }
 function goalIcon(g){return `<span class="pict cat${g.cat}">${icon(g.icon,26)}</span>`}
 function goalRow(g,i,active){
@@ -255,6 +315,16 @@ function validate(data){
   if(!data||!validDate(data.start)||!validDate(data.end)||data.start>data.end||!Array.isArray(data.goals)||!data.log||typeof data.log!=='object'||Array.isArray(data.log))return false;
   if('accent' in data&&(!Number.isInteger(data.accent)||!accents[data.accent]))return false;
   if('profile' in data&&!validProfile(data.profile))return false;
+  if('movement' in data){
+    const rows=data.movement;
+    if(!rows||typeof rows!=='object'||Array.isArray(rows))return false;
+    for(const [day,row] of Object.entries(rows)){
+      if(!validDate(day)||!row||typeof row!=='object'||Array.isArray(row))return false;
+      for(const [key,n] of Object.entries(row)){
+        if(!validNumber(n)||!(key==='steps'?Number.isInteger(n):key==='km'&&Number(n.toFixed(3))===n))return false;
+      }
+    }
+  }
   if('prefs'in data&&(!data.prefs||typeof data.prefs.sounds!=='boolean'||typeof data.prefs.splash!=='boolean'||!Number.isFinite(data.prefs.volume)||data.prefs.volume<0||data.prefs.volume>100))return false;
   const ids=new Set();
   for(const g of data.goals){
@@ -276,7 +346,8 @@ async function loadBackup(e){
     if(!validate(data))throw Error();
     delete data.demo;
     if(data.goals.length)data.configured=true;
-    show('Заменить дневник?',`<p>Текущие цели и отметки заменятся данными из файла. Количество целей в копии — ${data.goals.length}.${data.profile?' Профиль тоже заменится.':' Ваш профиль сохранится.'}</p><button id="restore" class="primary wide">Загрузить</button><button class="secondary wide" data-do="settings">Отмена</button>`);
+    show('Заменить дневник?',`<p>Цели и отметки заменятся данными из файла. Количество целей в копии — ${data.goals.length}.${data.movement?' Шаги и дистанция тоже заменятся.':''}${data.profile?' Профиль тоже заменится.':' Ваш профиль сохранится.'}</p><button id="restore" class="primary wide">Загрузить</button><button class="secondary wide" data-do="settings">Отмена</button>`);
+    if(!data.movement&&db.movement)data.movement=db.movement;
     if(!data.profile&&db.profile)data.profile=db.profile;
     $('#restore').onclick=()=>{db=data;selected=today;page='home';modal.close();save();toast('Копия загружена')};
   }catch{show('Не удалось загрузить',`<p>Выберите файл JSON, сохранённый в настройках «Ритма».</p><button class="secondary wide" data-do="settings">В настройки</button>`)}
@@ -401,6 +472,7 @@ document.addEventListener('click',event=>{
     case 'routine':routine();break;
     case 'experience':experience();break;
     case 'settings':settings();break;
+    case 'movement':editMovement(arg);break;
     case 'profile':showProfile();break;
     case 'profileEdit':editProfile();break;
     case 'rewards':rewards();break;
@@ -416,7 +488,7 @@ document.addEventListener('click',event=>{
       reportWeek=add(reportWeek,i);render();break;
     case 'recap':recap(arg===undefined?0:i);break;
     case 'reset':
-      show('Сбросить дневник?',`<p>Профиль, цели, даты и отметки «Ритма» в этом браузере будут удалены. Вернуть их можно только из заранее сохранённой копии.</p><button class="danger wide" data-do="erase">Удалить все данные</button><button class="secondary wide" data-do="settings">Отмена</button>`);break;
+      show('Сбросить дневник?',`<p>Профиль, цели, отметки, шаги и дистанция в этом браузере будут удалены. Вернуть их можно только из заранее сохранённой копии.</p><button class="danger wide" data-do="erase">Удалить все данные</button><button class="secondary wide" data-do="settings">Отмена</button>`);break;
     case 'erase':resetDiary();break;
     case 'period':period();break;
     case 'export':exportData();break;

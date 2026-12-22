@@ -1,5 +1,5 @@
 const prefix = 'ritm-' + self.registration.scope + '-';
-const cacheName = prefix + 'v11';
+const cacheName = prefix + 'v12';
 const files = ['./','./index.html','./style.css','./routine.css','./routine.js','./sounds.js','./experience.js','./app.js','./features.css','./habits.js','./rewards.js','./insights.js','./motion.js','./picker.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable.png','./icons/apple-touch-icon.png'];
 const urls = new Set(files.map(file=>new URL(file,self.registration.scope).href));
 self.addEventListener('install', event=>{
